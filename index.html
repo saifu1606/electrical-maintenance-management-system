@@ -136,6 +136,24 @@ if(!localStorage.getItem('emms_transformer_seeded')){
  }
  localStorage.setItem('emms_transformer_seeded','yes');
 }
+// Starter PM plan for the registered TR-01 transformer; intervals are indicative only.
+if(!localStorage.getItem('emms_tr01_pm_seeded')){
+ const assets=read('equipment'),existingPM=read('pm');
+ if(assets.some(x=>x.tag==='TR-01')&&existingPM.length===0){
+  const today=new Date();today.setHours(12,0,0,0);
+  const addDays=n=>{const d=new Date(today);d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+  const tasks=[
+   {task:'Visual condition and ventilation inspection',frequency:'Monthly',days:30,checklist:'Check enclosure and accessible surfaces for dust build-up, moisture, unusual noise, smell or visible damage. Confirm ventilation openings are unobstructed. Do not open energized compartments.'},
+   {task:'Temperature and alarm indication review',frequency:'Monthly',days:30,checklist:'Review available temperature indicators, alarm history and operating records; compare with OEM limits and site baseline. Escalate abnormal trends.'},
+   {task:'Cooling fan and airflow functional review (if fitted)',frequency:'Monthly',days:30,checklist:'Check fan status/alarms and airflow indication where provided. Functional testing only under approved site procedure by authorized personnel.'},
+   {task:'External condition and thermal survey',frequency:'Quarterly',days:90,checklist:'Qualified personnel to inspect accessible external connections and perform thermography only using an approved safe method and site electrical safety procedure. Record findings and load conditions.'},
+   {task:'Earthing and bonding inspection',frequency:'Half-Yearly',days:180,checklist:'Inspect accessible earthing/bonding connections for visible corrosion or damage. Electrical continuity/resistance testing only when planned, isolated as required, and performed by competent authorized personnel.'},
+   {task:'Planned shutdown inspection and protection review',frequency:'Yearly',days:365,checklist:'During an approved outage, inspect and test per transformer manufacturer instructions and site maintenance standard. Apply PTW/LOTO, prove dead, and use competent authorized personnel. Record test results and protection findings.'}
+  ];
+  write('pm',tasks.map((t,i)=>({id:'tr01-pm-'+(i+1),asset:'TR-01',task:t.task,frequency:t.frequency,dueDate:addDays(t.days),assignedTo:'',status:'Planned',checklist:t.checklist})));
+ }
+ localStorage.setItem('emms_tr01_pm_seeded','yes');
+}
 refresh();
 </script>
 </body></html>
