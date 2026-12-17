@@ -105,6 +105,14 @@ function csv(rows,filename){if(!rows.length){alert('No data to export.');return}
 $('#exportEquipment').onclick=()=>csv(read('equipment'),'emms-equipment-register.csv');
 $('#exportBreakdowns').onclick=()=>csv(read('breakdowns'),'emms-breakdown-history.csv');
 $('#exportAll').onclick=()=>{const blob=new Blob([JSON.stringify({equipment:read('equipment'),breakdowns:read('breakdowns'),exportedAt:new Date().toISOString()},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='emms-backup.json';a.click();URL.revokeObjectURL(a.href)};
+// One verified nameplate-based starter asset for first-time setup.
+if(!localStorage.getItem('emms_transformer_seeded')){
+ const existing=read('equipment');
+ if(existing.length===0){
+  write('equipment',[{id:'seed-tr-01',tag:'TR-01',name:'2000 kVA Dry Type Transformer',category:'Transformer',location:'',rating:'2000 kVA | SCB-2000/22.4 | 22.4 kV / 380 V | 3 Phase | 50 Hz',make:'Jiangsu First Power Co., Ltd.',serial:'',criticality:'Medium',commissioned:''}]);
+ }
+ localStorage.setItem('emms_transformer_seeded','yes');
+}
 refresh();
 </script>
 </body></html>
