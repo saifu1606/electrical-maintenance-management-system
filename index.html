@@ -16,12 +16,13 @@
 <div class="card"><div class="label">Registered Equipment</div><div class="num" id="equipmentCount">0</div></div>
 <div class="card"><div class="label">Open Breakdowns</div><div class="num" id="openCount">0</div></div>
 <div class="card"><div class="label">Critical Assets</div><div class="num" id="criticalCount">0</div></div>
-<div class="card"><div class="label">Breakdowns Closed</div><div class="num" id="closedCount">0</div></div>
+<div class="card"><div class="label">Breakdowns Closed</div><div class="num" id="closedCount">0</div></div><div class="card"><div class="label">PM Tasks Due</div><div class="num" id="pmDueCount">0</div></div>
 </div>
 <nav class="tabs" aria-label="Main navigation">
 <button class="active" data-tab="dashboard">Dashboard</button>
 <button data-tab="equipment">Equipment Register</button>
 <button data-tab="breakdowns">Breakdown Management</button>
+<button data-tab="pm">Preventive Maintenance</button>
 </nav>
 <section id="dashboard" class="panel">
 <div class="section-head"><h2>Maintenance Overview</h2><button class="secondary" id="exportAll">Export Data (JSON)</button></div>
@@ -46,6 +47,20 @@
 </form>
 <div class="toolbar"><input id="equipmentSearch" placeholder="Search tag, name, location or category…"><button class="secondary" id="exportEquipment">Export Equipment CSV</button></div>
 <div class="table-wrap"><table><thead><tr><th>Tag</th><th>Equipment</th><th>Category</th><th>Location</th><th>Rating</th><th>Make</th><th>Criticality</th><th>Actions</th></tr></thead><tbody id="equipmentRows"></tbody></table></div>
+</section>
+<section id="pm" class="panel hidden">
+<div class="section-head"><h2>Preventive Maintenance Planner</h2><span class="muted">Plan recurring inspections and maintenance tasks</span></div>
+<form id="pmForm">
+<input type="hidden" name="id"><input name="task" placeholder="Maintenance Task *" required>
+<select name="asset" id="pmAsset"><option value="">Select Equipment Tag</option></select>
+<select name="frequency"><option>Daily</option><option>Weekly</option><option>Monthly</option><option>Quarterly</option><option>Half-Yearly</option><option>Yearly</option></select>
+<input name="dueDate" type="date" required aria-label="Next due date"><input name="assignedTo" placeholder="Assigned To">
+<select name="status"><option>Planned</option><option>In Progress</option><option>Completed</option><option>On Hold</option></select>
+<textarea name="checklist" placeholder="Inspection checklist / work instructions"></textarea>
+<div class="form-actions"><button type="submit" id="pmSubmit">Add PM Task</button><button type="button" class="secondary hidden" id="cancelPM">Cancel Edit</button></div>
+</form>
+<div class="toolbar"><input id="pmSearch" placeholder="Search task or equipment…"><select id="pmStatusFilter"><option value="">All statuses</option><option>Planned</option><option>In Progress</option><option>Completed</option><option>On Hold</option></select><button class="secondary" id="exportPM">Export PM CSV</button></div>
+<div class="table-wrap"><table><thead><tr><th>Due Date</th><th>Equipment</th><th>Task</th><th>Frequency</th><th>Assigned To</th><th>Status</th><th>Actions</th></tr></thead><tbody id="pmRows"></tbody></table></div>
 </section>
 <section id="breakdowns" class="panel hidden">
 <div class="section-head"><h2>Breakdown Management</h2><span class="muted">Record fault, response and corrective action</span></div>
@@ -76,17 +91,22 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const val=(form,name)=>new FormData(form).get(name)?.toString().trim()||'';
 function badge(s){return '<span class="badge '+esc(String(s).toLowerCase().replaceAll(' ','-'))+'">'+esc(s)+'</span>'}
 function refresh(){
- const assets=read('equipment'),logs=read('breakdowns');
+ const assets=read('equipment'),logs=read('breakdowns'),pms=read('pm');
  $('#equipmentCount').textContent=assets.length;
  $('#openCount').textContent=logs.filter(x=>x.status!=='Completed').length;
  $('#criticalCount').textContent=assets.filter(x=>x.criticality==='Critical').length;
  $('#closedCount').textContent=logs.filter(x=>x.status==='Completed').length;
+ $('#pmDueCount').textContent=pms.filter(x=>x.status!=='Completed'&&x.dueDate<=new Date().toISOString().slice(0,10)).length;
  const q=$('#equipmentSearch').value.toLowerCase();
  $('#equipmentRows').innerHTML=assets.filter(x=>[x.tag,x.name,x.category,x.location,x.rating,x.make].join(' ').toLowerCase().includes(q)).map(x=>'<tr><td><b>'+esc(x.tag)+'</b></td><td>'+esc(x.name)+'</td><td>'+esc(x.category)+'</td><td>'+esc(x.location)+'</td><td>'+esc(x.rating)+'</td><td>'+esc(x.make)+'</td><td>'+badge(x.criticality)+'</td><td><div class="actions"><button class="secondary" onclick="editEquipment(\''+x.id+'\')">Edit</button><button class="danger" onclick="deleteEquipment(\''+x.id+'\')">Delete</button></div></td></tr>').join('')||'<tr><td colspan="8" class="empty">No equipment records yet.</td></tr>';
  $('#breakdownAsset').innerHTML='<option value="">Select Equipment Tag</option>'+assets.map(x=>'<option value="'+esc(x.tag)+'">'+esc(x.tag+' — '+x.name)+'</option>').join('');
+ $('#pmAsset').innerHTML='<option value="">Select Equipment Tag</option>'+assets.map(x=>'<option value="'+esc(x.tag)+'">'+esc(x.tag+' — '+x.name)+'</option>').join('');
  const bq=$('#breakdownSearch').value.toLowerCase(),sf=$('#statusFilter').value;
  const filtered=logs.filter(x=>(!sf||x.status===sf)&&[x.date,x.asset,x.fault,x.cause,x.action].join(' ').toLowerCase().includes(bq)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
  $('#breakdownRows').innerHTML=filtered.map(x=>'<tr><td>'+esc(x.date)+' '+esc(x.time)+'</td><td>'+esc(x.asset)+'</td><td>'+esc(x.fault)+'</td><td>'+badge(x.priority)+'</td><td>'+esc(x.downtime||'0')+'</td><td>'+badge(x.status)+'</td><td><div class="actions"><button class="secondary" onclick="editBreakdown(\''+x.id+'\')">Edit</button><button class="danger" onclick="deleteBreakdown(\''+x.id+'\')">Delete</button></div></td></tr>').join('')||'<tr><td colspan="7" class="empty">No breakdown records match.</td></tr>';
+ const pq=$('#pmSearch').value.toLowerCase(),ps=$('#pmStatusFilter').value;
+ const pf=pms.filter(x=>(!ps||x.status===ps)&&[x.task,x.asset,x.assignedTo,x.checklist].join(' ').toLowerCase().includes(pq)).sort((a,b)=>(a.dueDate||'').localeCompare(b.dueDate||''));
+ $('#pmRows').innerHTML=pf.map(x=>'<tr><td>'+esc(x.dueDate)+'</td><td>'+esc(x.asset)+'</td><td>'+esc(x.task)+'<div class="muted">'+esc(x.checklist)+'</div></td><td>'+esc(x.frequency)+'</td><td>'+esc(x.assignedTo)+'</td><td>'+badge(x.status)+'</td><td><button class="secondary" data-pm-edit="'+esc(x.id)+'">Edit</button> <button class="danger" data-pm-delete="'+esc(x.id)+'">Delete</button></td></tr>').join('')||'<tr><td colspan="7" class="empty">No PM tasks scheduled yet.</td></tr>';
  $('#recentRows').innerHTML=logs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,6).map(x=>'<tr><td>'+esc(x.date)+'</td><td>'+esc(x.asset)+'</td><td>'+esc(x.fault)+'</td><td>'+badge(x.priority)+'</td><td>'+badge(x.status)+'</td></tr>').join('')||'<tr><td colspan="5" class="empty">No breakdowns recorded.</td></tr>';
 }
 function resetForm(form,submit,cancel,label){form.reset();form.elements.id.value='';$(submit).textContent=label;$(cancel).classList.add('hidden')}
@@ -98,7 +118,10 @@ $('#breakdownForm').addEventListener('submit',e=>{e.preventDefault();const f=e.c
 window.editBreakdown=id=>{const x=read('breakdowns').find(a=>a.id===id);if(!x)return;const f=$('#breakdownForm');Object.keys(x).forEach(k=>{if(f.elements[k])f.elements[k].value=x[k]??''});if(![...f.elements.asset.options].some(o=>o.value===x.asset))f.elements.otherAsset.value=x.asset;$('#breakdownSubmit').textContent='Update Breakdown';$('#cancelBreakdown').classList.remove('hidden');showTab('breakdowns');window.scrollTo({top:0,behavior:'smooth'})};
 window.deleteBreakdown=id=>{if(!confirm('Delete this breakdown record?'))return;write('breakdowns',read('breakdowns').filter(x=>x.id!==id));refresh()};
 $('#cancelBreakdown').onclick=()=>resetForm($('#breakdownForm'),'#breakdownSubmit','#cancelBreakdown','Save Breakdown');
-function showTab(id){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));['dashboard','equipment','breakdowns'].forEach(k=>$('#'+k).classList.toggle('hidden',k!==id))}
+$('#pmForm').addEventListener('submit',e=>{e.preventDefault();const f=e.currentTarget,items=read('pm'),id=val(f,'id'),obj={id:id||uid(),task:val(f,'task'),asset:val(f,'asset'),frequency:val(f,'frequency'),dueDate:val(f,'dueDate'),assignedTo:val(f,'assignedTo'),status:val(f,'status'),checklist:val(f,'checklist')};write('pm',id?items.map(x=>x.id===id?obj:x):[obj,...items]);resetForm(f,'#pmSubmit','#cancelPM','Add PM Task');refresh()});
+$('#pmRows').addEventListener('click',e=>{const edit=e.target.closest('[data-pm-edit]'),del=e.target.closest('[data-pm-delete]');if(edit){const x=read('pm').find(a=>a.id===edit.dataset.pmEdit);if(!x)return;const f=$('#pmForm');Object.keys(x).forEach(k=>{if(f.elements[k])f.elements[k].value=x[k]??''});$('#pmSubmit').textContent='Update PM Task';$('#cancelPM').classList.remove('hidden');showTab('pm')}if(del&&confirm('Delete this PM task?')){write('pm',read('pm').filter(x=>x.id!==del.dataset.pmDelete));refresh()}});
+$('#cancelPM').onclick=()=>resetForm($('#pmForm'),'#pmSubmit','#cancelPM','Add PM Task');$('#pmSearch').oninput=refresh;$('#pmStatusFilter').onchange=refresh;$('#exportPM').onclick=()=>csv(read('pm'),'emms-preventive-maintenance.csv');
+function showTab(id){document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));['dashboard','equipment','breakdowns','pm'].forEach(k=>$('#'+k).classList.toggle('hidden',k!==id))}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 $('#equipmentSearch').oninput=refresh;$('#breakdownSearch').oninput=refresh;$('#statusFilter').onchange=refresh;
 function csv(rows,filename){if(!rows.length){alert('No data to export.');return}const keys=Object.keys(rows[0]),quote=v=>'"'+String(v??'').replaceAll('"','""')+'"',body=[keys.map(quote).join(','),...rows.map(r=>keys.map(k=>quote(r[k])).join(','))].join('\r\n'),blob=new Blob(['\ufeff'+body],{type:'text/csv;charset=utf-8;'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();URL.revokeObjectURL(a.href)}
